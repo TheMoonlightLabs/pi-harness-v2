@@ -6,6 +6,7 @@ import argparse
 import ast
 import json
 import re
+import shlex
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
@@ -68,7 +69,10 @@ def scan_workspace(root: str | Path, max_lines: int = 1500) -> list[Finding]:
 
 def run_test_command(cmd: str, cwd: str | Path, timeout_s: int = 60) -> dict[str, Any]:
     try:
-        proc = subprocess.run(cmd, shell=True, cwd=str(cwd), capture_output=True, text=True, timeout=timeout_s)
+        argv_cmd = shlex.split(cmd)
+        if not argv_cmd:
+            return {"command": cmd, "exit_code": 2, "passed": False, "tail": "Empty test command"}
+        proc = subprocess.run(argv_cmd, shell=False, cwd=str(cwd), capture_output=True, text=True, timeout=timeout_s)
         combined = (proc.stdout + "\n" + proc.stderr).strip()
         return {"command": cmd, "exit_code": proc.returncode, "passed": proc.returncode == 0, "tail": "\n".join(combined.splitlines()[-40:])}
     except subprocess.TimeoutExpired:

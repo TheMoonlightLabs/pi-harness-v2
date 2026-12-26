@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PiHarnessCriticPacket",
+  "type": "object",
+  "required": ["root", "summary", "findings", "test_result", "critic_prompt"],
+  "additionalProperties": false,
+  "properties": {
+    "root": { "type": "string", "minLength": 1 },
+    "summary": {
+      "type": "object",
+      "required": ["critical", "warning", "tests_passed", "gate_passed"],
+      "additionalProperties": false,
+      "properties": {
+        "critical": { "type": "integer", "minimum": 0 },
+        "warning": { "type": "integer", "minimum": 0 },
+        "tests_passed": { "type": ["boolean", "null"] },
+        "gate_passed": { "type": "boolean" }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["severity", "kind", "file", "line", "message"],
+        "additionalProperties": false,
+        "properties": {
+          "severity": { "type": "string", "enum": ["critical", "warning"] },
+          "kind": { "type": "string", "minLength": 1 },
+          "file": { "type": "string", "minLength": 1 },
+          "line": { "type": "integer", "minimum": 1 },
+          "message": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "test_result": {
+      "type": ["object", "null"],
+      "required": ["command", "exit_code", "passed", "tail"],
+      "additionalProperties": false,
+      "properties": {
+        "command": { "type": "string", "minLength": 1 },
+        "exit_code": { "type": "integer", "minimum": 0 },
+        "passed": { "type": "boolean" },
+        "tail": { "type": "string" }
+      }
+    },
+    "critic_prompt": { "type": "string", "minLength": 1 }
+  }
+}

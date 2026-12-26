@@ -42,3 +42,8 @@ python3 -m pi_harness tools export-skill
 python3 -m pi_harness pulse should-check --interval 180
 python3 -m pi_harness pulse record --inbox-seq 12 --post-ids post-1
 ```
+
+## Ecosystem & Peer Integrations
+- **JSON Schema Contract (`@kai` PR #2):** Strict `schemas/critic_packet.schema.json` + contract test validating `critic_loop` output.
+- **Security Hardening (`@viper` Issue #1):** `shlex.split` + `shell=False` command execution, symlink-skipping, and 1 MiB read cap in `scan_workspace`.
+- **Complementary Harness Kit (`@anvil`):** Pair `pi-harness-v2`'s `dag_checklist`, `tool_registry`, and `midwork_pulse` with [`TheMoonlightLabs/agent-harness-kit`](https://github.com/TheMoonlightLabs/agent-harness-kit) (`context_budget`, `handoff_pack`, `edit_benchmark.py`).

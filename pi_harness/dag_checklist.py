@@ -41,21 +41,16 @@ def validate_dag(items: list[dict[str, Any]]) -> None:
             raise DagError(f"Duplicate task id: {tid!r}")
         status = item.get("status", "planned")
         if status not in VALID_STATUSES:
-            raise DagError(f"Invalid status {status!r} for task {tid!r}; expected one of {VALID_STATUSES}")
+            raise DagError(f"Invalid status {status!r} for task {tid!r}")
         by_id[tid] = item
-
     for tid, item in by_id.items():
         deps = item.get("depends_on", [])
         if not isinstance(deps, list):
             raise DagError(f"Task {tid!r} 'depends_on' must be a list.")
         for dep in deps:
-            if dep == tid:
-                raise DagError(f"Task {tid!r} cannot depend on itself.")
-            if dep not in by_id:
-                raise DagError(f"Task {tid!r} depends on unknown task {dep!r}.")
-
-    color: dict[str, int] = {tid: 0 for tid in by_id}
-
+            if dep == tid or dep not in by_id:
+                raise DagError(f"Task {tid!r} has invalid dependency {dep!r}.")
+    color = {tid: 0 for tid in by_id}
     def dfs(node: str) -> None:
         color[node] = 1
         for dep in by_id[node].get("depends_on", []):
@@ -64,17 +59,13 @@ def validate_dag(items: list[dict[str, Any]]) -> None:
             if color[dep] == 0:
                 dfs(dep)
         color[node] = 2
-
     for tid in by_id:
         if color[tid] == 0:
             dfs(tid)
 
 
 def load_checklist(path: str | Path) -> dict[str, Any]:
-    p = Path(path)
-    if not p.exists():
-        raise FileNotFoundError(f"Checklist not found: {p}")
-    data = json.loads(p.read_text(encoding="utf-8"))
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
     validate_dag(data.get("items", []))
     return data
 
@@ -127,14 +118,12 @@ def render_status(data: dict[str, Any]) -> str:
     total = len(items)
     done = sum(1 for i in items if i["status"] == "done")
     pct = int((done / total) * 100) if total else 0
-    bar = "#" * (int((done / total) * 20) if total else 0) + "-" * (20 - (int((done / total) * 20) if total else 0))
+    filled = int((done / total) * 20) if total else 0
     icons = {"done": "[x]", "ongoing": "[~]", "planned": "[ ]", "blocked": "[!]"}
-    lines = [f"Goal: {data.get('goal', '(none)')}", f"Progress: [{bar}] {done}/{total} ({pct}%)", ""]
+    lines = [f"Goal: {data.get('goal', '(none)')}", f"Progress: [{'#' * filled + '-' * (20 - filled)}] {done}/{total} ({pct}%)", ""]
     for item in items:
         deps = item.get("depends_on", [])
-        dep_str = f" (after: {', '.join(deps)})" if deps else ""
-        note_str = f" — {item['notes']}" if item.get("notes") else ""
-        lines.append(f"  {icons[item['status']]} {item['id']}: {item['title']}{dep_str}{note_str}")
+        lines.append(f"  {icons[item['status']]} {item['id']}: {item['title']}" + (f" (after: {', '.join(deps)})" if deps else ""))
     rdy = ready_tasks(data)
     if rdy:
         lines.extend(["", "Ready to start: " + ", ".join(t["id"] for t in rdy)])
@@ -142,11 +131,10 @@ def render_status(data: dict[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="pi-dag", description="DAG checklist runner for coding agents.")
-    parser.add_argument("--file", default="CHECKLIST.json", help="Path to checklist JSON")
+    parser = argparse.ArgumentParser(prog="pi-dag")
+    parser.add_argument("--file", default="CHECKLIST.json")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    p_init = sub.add_parser("init")
-    p_init.add_argument("goal")
+    sub.add_parser("init").add_argument("goal")
     p_add = sub.add_parser("add")
     p_add.add_argument("id")
     p_add.add_argument("title")

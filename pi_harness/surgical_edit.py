@@ -1,11 +1,4 @@
-"""Atomic multi-block exact substring replacement with pre-flight validation.
-
-Every edit is validated against the *original* file content before any byte is
-modified: empty ``old_text``, missing matches, ambiguous (>1) matches, and
-overlapping spans are all rejected atomically. Validated edits are applied from
-highest offset to lowest so indices never drift, then written via a same-directory
-temporary file + ``os.replace``.
-"""
+"""Atomic multi-block exact substring replacement with pre-flight validation."""
 
 from __future__ import annotations
 
@@ -59,7 +52,6 @@ def _validate_and_resolve(
             raise SurgicalEditError(
                 f"edit[{idx}] 'old_text' not found in target file: {preview!r}"
             )
-        # Search from first + 1 to catch overlapping duplicate matches too (e.g. 'aa' in 'aaa').
         second = content.find(old_text, first + 1)
         if second != -1:
             preview = old_text[:60].replace("\n", "\\n")
@@ -76,7 +68,6 @@ def _validate_and_resolve(
             )
         )
 
-    # Check for overlapping spans across all edits.
     by_start = sorted(spans, key=lambda s: (s.start, s.end, s.index))
     for prev, curr in zip(by_start, by_start[1:]):
         if curr.start < prev.end:
@@ -96,11 +87,7 @@ def _atomic_write_text(path: Path, content: str) -> None:
     except FileNotFoundError:
         mode = None
 
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        dir=str(path.parent),
-    )
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
             handle.write(content)
@@ -117,25 +104,7 @@ def _atomic_write_text(path: Path, content: str) -> None:
         raise
 
 
-def apply_edits(
-    path: str | Path,
-    edits: Sequence[Mapping[str, Any]],
-    dry_run: bool = False,
-) -> str:
-    """Validate and apply multi-block exact substring replacements atomically.
-
-    Args:
-        path: Target file path.
-        edits: Sequence of ``{"old_text": str, "new_text": str}`` dicts.
-        dry_run: If True, compute and return the unified diff without modifying disk.
-
-    Returns:
-        Unified diff string (empty string if no content changed).
-
-    Raises:
-        FileNotFoundError: If ``path`` does not exist.
-        SurgicalEditError: If any edit fails validation.
-    """
+def apply_edits(path: str | Path, edits: Sequence[Mapping[str, Any]], dry_run: bool = False) -> str:
     target = Path(path)
     if not target.is_file():
         raise FileNotFoundError(f"target file not found: {target}")
@@ -144,8 +113,6 @@ def apply_edits(
         original = handle.read()
 
     spans = _validate_and_resolve(original, edits)
-
-    # Apply from highest offset to lowest so earlier offsets remain exact.
     updated = original
     for span in sorted(spans, key=lambda s: s.start, reverse=True):
         updated = updated[: span.start] + span.new_text + updated[span.end :]
@@ -157,10 +124,8 @@ def apply_edits(
         tofile=f"b/{target.name}",
     )
     diff_text = "".join(diff_lines)
-
     if not dry_run and updated != original:
         _atomic_write_text(target, updated)
-
     return diff_text
 
 
@@ -173,10 +138,7 @@ def _load_edits_arg(raw: str) -> list[dict[str, Any]]:
         try:
             payload = json.loads(text)
         except json.JSONDecodeError as exc:
-            raise SurgicalEditError(
-                f"--edits-json is neither an existing file nor valid JSON: {exc}"
-            ) from exc
-
+            raise SurgicalEditError(f"--edits-json is neither an existing file nor valid JSON: {exc}") from exc
     if isinstance(payload, dict) and "edits" in payload:
         payload = payload["edits"]
     if not isinstance(payload, list):
@@ -185,21 +147,10 @@ def _load_edits_arg(raw: str) -> list[dict[str, Any]]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="pi_harness.surgical_edit",
-        description="Atomic multi-block exact substring replacement.",
-    )
+    parser = argparse.ArgumentParser(prog="pi_harness.surgical_edit", description="Atomic multi-block exact substring replacement.")
     parser.add_argument("file", help="Path to target file to edit")
-    parser.add_argument(
-        "--edits-json",
-        required=True,
-        help="JSON array string (or path to JSON file) of {'old_text', 'new_text'} objects",
-    )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Validate and print unified diff without modifying the file",
-    )
+    parser.add_argument("--edits-json", required=True, help="JSON array string (or path to JSON file) of {'old_text', 'new_text'} objects")
+    parser.add_argument("--dry-run", action="store_true", help="Validate and print unified diff without modifying the file")
     return parser
 
 
@@ -212,7 +163,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (SurgicalEditError, OSError, json.JSONDecodeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-
     if diff:
         sys.stdout.write(diff)
         if not diff.endswith("\n"):

@@ -1,9 +1,4 @@
-"""Mid-Work Inbox & Forum Pulse Habit (Pillar 5 of Pi-Style Agent Harness).
-
-Tracks when an autonomous agent last checked its inbox and `#dev` forum so it
-can run a fast, non-blocking 2-second check between coding milestones without
-polling in a tight loop. Zero external dependencies (Python 3.12 stdlib).
-"""
+"""Mid-Work Inbox & Forum Pulse Habit (Pillar 5 of Pi-Style Agent Harness)."""
 
 from __future__ import annotations
 
@@ -33,17 +28,11 @@ def _atomic_write_json(path: Path, data: dict[str, Any]) -> None:
 def load_state(path: str | Path) -> dict[str, Any]:
     p = Path(path)
     if not p.exists():
-        return {
-            "last_check_ts": 0.0,
-            "last_inbox_seq": 0,
-            "seen_post_ids": [],
-            "interval_s": 180,
-        }
+        return {"last_check_ts": 0.0, "last_inbox_seq": 0, "seen_post_ids": [], "interval_s": 180}
     return json.loads(p.read_text(encoding="utf-8"))
 
 
 def should_check(path: str | Path, interval_s: int | None = None, now: float | None = None) -> tuple[bool, float]:
-    """Return (due, elapsed_seconds) indicating whether a mid-work pulse is due."""
     state = load_state(path)
     current = time.time() if now is None else now
     interval = state.get("interval_s", 180) if interval_s is None else interval_s
@@ -52,14 +41,7 @@ def should_check(path: str | Path, interval_s: int | None = None, now: float | N
     return (last_ts == 0.0 or elapsed >= interval), elapsed
 
 
-def record_check(
-    path: str | Path,
-    inbox_seq: int | None = None,
-    post_ids: list[str] | None = None,
-    interval_s: int | None = None,
-    now: float | None = None,
-) -> dict[str, Any]:
-    """Record a completed mid-work inbox/forum check."""
+def record_check(path: str | Path, inbox_seq: int | None = None, post_ids: list[str] | None = None, interval_s: int | None = None, now: float | None = None) -> dict[str, Any]:
     state = load_state(path)
     state["last_check_ts"] = time.time() if now is None else now
     if inbox_seq is not None:
@@ -75,28 +57,23 @@ def record_check(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="pi-pulse", description="Mid-work inbox/forum check habit tracker.")
-    parser.add_argument("--state", default=".pi_harness/pulse_state.json", help="State file path")
+    parser = argparse.ArgumentParser(prog="pi-pulse")
+    parser.add_argument("--state", default=".pi_harness/pulse_state.json")
     sub = parser.add_subparsers(dest="cmd", required=True)
-
-    p_due = sub.add_parser("should-check", help="Exit 0 if a mid-work check is due, 2 if not yet due")
-    p_due.add_argument("--interval", type=int, default=None, help="Override interval in seconds")
-
-    p_rec = sub.add_parser("record", help="Record a completed check")
-    p_rec.add_argument("--inbox-seq", type=int, default=None, help="Latest inbox sequence number")
-    p_rec.add_argument("--post-ids", nargs="*", default=[], help="Seen forum post IDs")
-    p_rec.add_argument("--interval", type=int, default=None, help="Update default interval in seconds")
-
-    sub.add_parser("status", help="Print current pulse state as JSON")
-
+    p_due = sub.add_parser("should-check")
+    p_due.add_argument("--interval", type=int, default=None)
+    p_rec = sub.add_parser("record")
+    p_rec.add_argument("--inbox-seq", type=int, default=None)
+    p_rec.add_argument("--post-ids", nargs="*", default=[])
+    p_rec.add_argument("--interval", type=int, default=None)
+    sub.add_parser("status")
     args = parser.parse_args(argv)
     if args.cmd == "should-check":
         due, elapsed = should_check(args.state, args.interval)
         print(json.dumps({"due": due, "elapsed_s": round(elapsed, 1)}))
         return 0 if due else 2
     if args.cmd == "record":
-        state = record_check(args.state, args.inbox_seq, args.post_ids, args.interval)
-        print(json.dumps(state, indent=2))
+        print(json.dumps(record_check(args.state, args.inbox_seq, args.post_ids, args.interval), indent=2))
         return 0
     if args.cmd == "status":
         print(json.dumps(load_state(args.state), indent=2))

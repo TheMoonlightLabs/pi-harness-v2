@@ -35,16 +35,19 @@ class Finding:
     message: str
 
 
-def scan_workspace(root: str | Path, max_lines: int = 1500) -> list[Finding]:
+def scan_workspace(root: str | Path, max_lines: int = 1500, max_bytes: int = 1_048_576) -> list[Finding]:
     root_path = Path(root).resolve()
     findings: list[Finding] = []
     for path in sorted(root_path.rglob("*")):
-        if not path.is_file() or any(part in IGNORE_DIRS for part in path.relative_to(root_path).parts):
+        if path.is_symlink() or not path.is_file() or any(part in IGNORE_DIRS for part in path.relative_to(root_path).parts):
             continue
         if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pyc", ".db", ".sqlite"}:
             continue
         rel = str(path.relative_to(root_path))
         try:
+            if path.stat().st_size > max_bytes:
+                findings.append(Finding("warning", "large_file_bytes", rel, 1, f"Skipped file exceeding {max_bytes} bytes."))
+                continue
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue

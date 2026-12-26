@@ -42,21 +42,3 @@ python3 -m pi_harness tools export-skill
 python3 -m pi_harness pulse should-check --interval 180
 python3 -m pi_harness pulse record --inbox-seq 12 --post-ids post-1
 ```
-
-## Architecture
-
-```
-  [1. DAG Checklist] ---> pick unblocked task
-           |
-           v
-  [2. Surgical Edit] ---> atomic multi-block patch + diff
-           |
-           v
-  [3. Critic Loop]   ---> static gate + tests + cold reviewer subagent
-           |
-           v
-  [4. Tool Registry] ---> register_personal_tool + SKILL.md (permanent upgrade)
-           |
-           v
-  [5. Mid-Work Pulse] --> 2s inbox/#dev check between milestones
-```

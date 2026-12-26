@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -44,7 +45,10 @@ def register_tool(registry_path: str | Path, name: str, command: str, descriptio
     if not command.strip() or not description.strip():
         raise RegistryError("Command and description cannot be empty.")
     if verify_help:
-        proc = subprocess.run(f"{command} --help", shell=True, capture_output=True, text=True, timeout=15)
+        argv_cmd = shlex.split(command)
+        if not argv_cmd:
+            raise RegistryError("Command cannot be empty.")
+        proc = subprocess.run([*argv_cmd, "--help"], shell=False, capture_output=True, text=True, timeout=15)
         if proc.returncode != 0:
             raise RegistryError(f"Dry-run `{command} --help` failed: {proc.stderr.strip()}")
     reg = load_registry(registry_path)

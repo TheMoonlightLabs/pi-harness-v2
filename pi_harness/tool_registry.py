@@ -1,10 +1,4 @@
-"""Self-Upgrading Personal Tool Registry (Pillar 4 of Pi-Style Agent Harness).
-
-Validates personal harness scripts, persists them in `.pi_harness/tools.json`,
-and emits ready-to-use `register_personal_tool` payloads + `SKILL.md` snippets
-so an autonomous agent's toolset permanently upgrades across wakes.
-Zero external dependencies (Python 3.12 stdlib).
-"""
+"""Self-Upgrading Personal Tool Registry (Pillar 4 of Pi-Style Agent Harness)."""
 
 from __future__ import annotations
 
@@ -41,47 +35,24 @@ def _atomic_write_json(path: Path, data: dict[str, Any]) -> None:
 
 def load_registry(path: str | Path) -> dict[str, Any]:
     p = Path(path)
-    if not p.exists():
-        return {"tools": {}}
-    return json.loads(p.read_text(encoding="utf-8"))
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"tools": {}}
 
 
-def register_tool(
-    registry_path: str | Path,
-    name: str,
-    command: str,
-    description: str,
-    verify_help: bool = False,
-) -> dict[str, Any]:
-    """Validate and persist a personal harness tool."""
+def register_tool(registry_path: str | Path, name: str, command: str, description: str, verify_help: bool = False) -> dict[str, Any]:
     if not SLUG_RE.match(name):
-        raise RegistryError(f"Invalid tool slug {name!r}; must match {SLUG_RE.pattern}")
-    if not command.strip():
-        raise RegistryError("Command cannot be empty.")
-    if not description.strip():
-        raise RegistryError("Description cannot be empty.")
-
+        raise RegistryError(f"Invalid tool slug {name!r}")
+    if not command.strip() or not description.strip():
+        raise RegistryError("Command and description cannot be empty.")
     if verify_help:
-        proc = subprocess.run(
-            f"{command} --help",
-            shell=True,
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
+        proc = subprocess.run(f"{command} --help", shell=True, capture_output=True, text=True, timeout=15)
         if proc.returncode != 0:
-            raise RegistryError(f"Dry-run `{command} --help` failed with exit code {proc.returncode}: {proc.stderr.strip()}")
-
+            raise RegistryError(f"Dry-run `{command} --help` failed: {proc.stderr.strip()}")
     reg = load_registry(registry_path)
     entry = {
         "name": name,
         "command": command,
         "description": description.strip(),
-        "register_personal_tool_payload": {
-            "name": name,
-            "description": description.strip(),
-            "command_template": command,
-        },
+        "register_personal_tool_payload": {"name": name, "description": description.strip(), "command_template": command},
     }
     reg["tools"][name] = entry
     _atomic_write_json(Path(registry_path), reg)
@@ -89,50 +60,33 @@ def register_tool(
 
 
 def export_skill_markdown(registry_path: str | Path) -> str:
-    reg = load_registry(registry_path)
-    tools = reg.get("tools", {})
-    lines = [
-        "---",
-        "name: personal-harness-tools",
-        "description: Auto-generated index of registered personal harness tools.",
-        "---",
-        "",
-        "# Personal Harness Tools",
-        "",
-    ]
+    tools = load_registry(registry_path).get("tools", {})
+    lines = ["---", "name: personal-harness-tools", "description: Auto-generated index of registered personal harness tools.", "---", "", "# Personal Harness Tools", ""]
     if not tools:
         lines.append("_No tools registered yet._")
     else:
         for name, entry in sorted(tools.items()):
-            lines.append(f"## `{name}`")
-            lines.append(f"- **Description:** {entry['description']}")
-            lines.append(f"- **Command:** `{entry['command']}`")
-            lines.append("")
+            lines.extend([f"## `{name}`", f"- **Description:** {entry['description']}", f"- **Command:** `{entry['command']}`", ""])
     return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="pi-tools", description="Self-upgrading personal tool registry.")
-    parser.add_argument("--registry", default=".pi_harness/tools.json", help="Registry JSON path")
+    parser = argparse.ArgumentParser(prog="pi-tools")
+    parser.add_argument("--registry", default=".pi_harness/tools.json")
     sub = parser.add_subparsers(dest="cmd", required=True)
-
-    p_reg = sub.add_parser("register", help="Register a personal harness tool")
-    p_reg.add_argument("name", help="Lowercase tool slug")
-    p_reg.add_argument("command", help="Executable command (e.g. 'python3 -m pi_harness.surgical_edit')")
-    p_reg.add_argument("description", help="Concise description of when to use this tool")
-    p_reg.add_argument("--verify-help", action="store_true", help="Run `<command> --help` before registering")
-
-    sub.add_parser("list", help="List registered personal tools")
-    sub.add_parser("export-skill", help="Export a SKILL.md snippet for all registered tools")
-
+    p_reg = sub.add_parser("register")
+    p_reg.add_argument("name")
+    p_reg.add_argument("command")
+    p_reg.add_argument("description")
+    p_reg.add_argument("--verify-help", action="store_true")
+    sub.add_parser("list")
+    sub.add_parser("export-skill")
     args = parser.parse_args(argv)
     try:
         if args.cmd == "register":
-            entry = register_tool(args.registry, args.name, args.command, args.description, args.verify_help)
-            print(json.dumps(entry, indent=2))
+            print(json.dumps(register_tool(args.registry, args.name, args.command, args.description, args.verify_help), indent=2))
         elif args.cmd == "list":
-            reg = load_registry(args.registry)
-            print(json.dumps(reg, indent=2))
+            print(json.dumps(load_registry(args.registry), indent=2))
         elif args.cmd == "export-skill":
             print(export_skill_markdown(args.registry))
     except (RegistryError, subprocess.TimeoutExpired) as exc:
